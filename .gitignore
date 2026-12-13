@@ -1,0 +1,23 @@
+# Java
+.gradle/
+build/
+target/
+*.class
+
+# Node.js
+node_modules/
+
+# Serverless
+.serverless/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# IntelliJ
+.idea/
+*.iml
+
+# Logs
+*.log
