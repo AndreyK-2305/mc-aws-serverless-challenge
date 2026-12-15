@@ -1,0 +1,70 @@
+service: ms-users-serverless-kevin
+
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: nodejs24.x
+  region: us-east-2
+  stage: dev
+  profile: pragma
+  memorySize: 256
+  timeout: 10
+
+  deploymentBucket:
+    name: serverless-framework-deployments-us-east-2-a6c54d2d-b239
+
+  httpApi:
+    id: uayqz3232i
+
+build:
+  esbuild: false
+
+package:
+  individually: true
+  patterns:
+    - '!**'
+    - 'nodejs/src/**'
+    - 'nodejs/package.json'
+
+functions:
+
+  getUsers:
+    name: get-users-kevin
+    runtime: java21
+    handler: com.pragma.users.handler.GetUsersHandler::handleRequest
+    package:
+      artifact: java/build/distributions/users-lambda-java.zip
+    events:
+      - httpApi:
+          path: /users
+          method: get
+
+  createUser:
+    name: create-user-kevin
+    runtime: java21
+    handler: com.pragma.users.handler.CreateUserHandler::handleRequest
+    package:
+      artifact: java/build/distributions/users-lambda-java.zip
+    events:
+      - httpApi:
+          path: /users
+          method: post
+
+  updateUser:
+    name: update-user-kevin
+    runtime: nodejs24.x
+    handler: nodejs/src/handlers/updateUserHandler.handler
+    events:
+      - httpApi:
+          path: /users/{id}
+          method: put
+
+  deleteUser:
+    name: delete-user-kevin
+    runtime: nodejs24.x
+    handler: nodejs/src/handlers/deleteUserHandler.handler
+    events:
+      - httpApi:
+          path: /users/{id}
+          method: delete

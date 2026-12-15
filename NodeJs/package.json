@@ -1,0 +1,13 @@
+{
+  "name": "users-lambda-nodejs",
+  "version": "1.0.0",
+  "description": "User management AWS Lambda functions",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
