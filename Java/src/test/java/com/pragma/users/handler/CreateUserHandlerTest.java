@@ -3,28 +3,36 @@ package com.pragma.users.handler;
 import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPEvent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pragma.users.messaging.UserEventPublisher;
 import com.pragma.users.model.User;
 import com.pragma.users.repository.UserRepository;
 import com.pragma.users.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
+import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class CreateUserHandlerTest {
 
     private UserRepository repository;
     private CreateUserHandler handler;
+    private UserEventPublisher publisher;
 
     @BeforeEach
     void setUp() {
+
         repository = mock(UserRepository.class);
+        publisher = mock(UserEventPublisher.class);
 
         UserService service = new UserService(repository);
 
-        handler = new CreateUserHandler(service);
+        handler = new CreateUserHandler(service, publisher);
     }
 
     @Test
@@ -62,7 +70,12 @@ class CreateUserHandlerTest {
         assertEquals("Kevin", body.get("nombre").asText());
         assertEquals("kevin@example.com", body.get("email").asText());
 
-        verify(repository).createUser(expectedUser);
+        InOrder order = inOrder(repository, publisher);
+
+        order.verify(repository).createUser(expectedUser);
+        order.verify(publisher).publish(expectedUser);
+
+        verifyNoMoreInteractions(repository, publisher);
     }
 
     @Test
@@ -84,7 +97,7 @@ class CreateUserHandlerTest {
         // Assert
         assertEquals(400, response.getStatusCode());
 
-        verifyNoInteractions(repository);
+        verifyNoInteractions(repository, publisher);
     }
 
     @Test
@@ -107,7 +120,7 @@ class CreateUserHandlerTest {
         // Assert
         assertEquals(400, response.getStatusCode());
 
-        verifyNoInteractions(repository);
+        verifyNoInteractions(repository, publisher);
     }
 
     @Test
@@ -124,7 +137,7 @@ class CreateUserHandlerTest {
         // Assert
         assertEquals(400, response.getStatusCode());
 
-        verifyNoInteractions(repository);
+        verifyNoInteractions(repository, publisher);
     }
 
     @Test
@@ -139,7 +152,7 @@ class CreateUserHandlerTest {
         // Assert
         assertEquals(400, response.getStatusCode());
 
-        verifyNoInteractions(repository);
+        verifyNoInteractions(repository, publisher);
     }
 
     @Test
@@ -176,5 +189,84 @@ class CreateUserHandlerTest {
         assertEquals(409, response.getStatusCode());
 
         verify(repository).createUser(user);
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void shouldHandleSqsPublicationFailure() {
+
+        // Arrange
+        User user = new User(
+                "4",
+                "Kevin",
+                "kevin@example.com"
+        );
+
+        when(repository.createUser(user))
+                .thenReturn(user);
+
+        doThrow(SqsException.builder()
+                .message("SQS unavailable")
+                .build())
+                .when(publisher)
+                .publish(user);
+
+        APIGatewayV2HTTPEvent event = new APIGatewayV2HTTPEvent();
+
+        event.setBody("""
+                {
+                    "id": "4",
+                    "nombre": "Kevin",
+                    "email": "kevin@example.com"
+                }
+                """);
+
+        // Act
+        var response = handler.handleRequest(event, null);
+
+        // Assert
+        assertEquals(500, response.getStatusCode());
+
+        InOrder order = inOrder(repository, publisher);
+
+        order.verify(repository).createUser(user);
+        order.verify(publisher).publish(user);
+
+        verifyNoMoreInteractions(repository, publisher);
+    }
+
+    @Test
+    void shouldNotPublishWhenPersistenceFails() {
+
+        // Arrange
+        User user = new User(
+                "4",
+                "Kevin",
+                "kevin@example.com"
+        );
+
+        when(repository.createUser(user))
+                .thenThrow(DynamoDbException.builder()
+                        .message("DynamoDB unavailable")
+                        .build());
+
+        APIGatewayV2HTTPEvent event = new APIGatewayV2HTTPEvent();
+
+        event.setBody("""
+                {
+                    "id": "4",
+                    "nombre": "Kevin",
+                    "email": "kevin@example.com"
+                }
+                """);
+
+        // Act & Assert
+        assertThrows(
+                DynamoDbException.class,
+                () -> handler.handleRequest(event, null)
+        );
+
+        verify(repository).createUser(user);
+        verifyNoInteractions(publisher);
     }
 }

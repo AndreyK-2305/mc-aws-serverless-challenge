@@ -27,6 +27,10 @@ dependencies {
 
     implementation platform('software.amazon.awssdk:bom:2.60.2')
     implementation 'software.amazon.awssdk:dynamodb'
+
+    implementation platform('software.amazon.awssdk:bom:2.60.2')
+    implementation 'software.amazon.awssdk:dynamodb'
+    implementation 'software.amazon.awssdk:sqs'
 }
 
 test {

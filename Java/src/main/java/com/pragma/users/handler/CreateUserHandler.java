@@ -10,6 +10,8 @@ import com.pragma.users.config.BeanConfiguration;
 import com.pragma.users.model.User;
 import com.pragma.users.service.UserService;
 import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
+import com.pragma.users.messaging.UserEventPublisher;
+import software.amazon.awssdk.core.exception.SdkException;
 
 import java.util.Map;
 
@@ -18,13 +20,21 @@ public class CreateUserHandler implements
 
     private final UserService userService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final UserEventPublisher userEventPublisher;
 
     public CreateUserHandler() {
-        this(BeanConfiguration.userService());
+        this(
+                BeanConfiguration.userService(),
+                BeanConfiguration.userEventPublisher()
+        );
     }
 
-    public CreateUserHandler(UserService userService) {
+    public CreateUserHandler(
+            UserService userService,
+            UserEventPublisher userEventPublisher
+    ) {
         this.userService = userService;
+        this.userEventPublisher = userEventPublisher;
     }
 
     @Override
@@ -63,6 +73,16 @@ public class CreateUserHandler implements
 
         try {
             User createdUser = userService.createUser(user);
+
+            try {
+                userEventPublisher.publish(createdUser);
+            } catch (SdkException | IllegalStateException exception) {
+
+                return buildResponse(
+                        500,
+                        "{\"message\":\"User created but notification could not be queued\"}"
+                );
+            }
 
             return buildResponse(
                     201,

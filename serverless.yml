@@ -63,6 +63,11 @@ functions:
     handler: com.pragma.users.handler.CreateUserHandler::handleRequest
     package:
       artifact: java/build/distributions/users-lambda-java.zip
+
+    environment:
+      USERS_QUEUE_URL:
+        Ref: UsersQueue
+
     iam:
       role:
         name: create-user-role-kevin
@@ -71,6 +76,12 @@ functions:
             Action: dynamodb:PutItem
             Resource:
               Fn::GetAtt: [UsersTable, Arn]
+
+          - Effect: Allow
+            Action: sqs:SendMessage
+            Resource:
+              Fn::GetAtt: [UsersQueue, Arn]
+
     events:
       - httpApi:
           path: /users
@@ -110,8 +121,34 @@ functions:
           path: /users/{id}
           method: delete
 
+  sendEmail:
+    name: notify-user-kevin
+    runtime: nodejs24.x
+    handler: nodejs/src/handlers/sendEmailHandler.handler
+
+    environment:
+      USERS_NOTIFICATIONS_TOPIC_ARN:
+        Ref: UsersNotificationsTopic
+
+    iam:
+      role:
+        name: notify-user-role-kevin
+        statements:
+          - Effect: Allow
+            Action: sns:Publish
+            Resource:
+              Ref: UsersNotificationsTopic
+
+    events:
+      - sqs:
+          arn:
+            Fn::GetAtt: [UsersQueue, Arn]
+          batchSize: 1
+          enabled: true
+
 resources:
   Resources:
+
     UsersTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -123,3 +160,87 @@ resources:
         KeySchema:
           - AttributeName: id
             KeyType: HASH
+
+    UsersQueue:
+      Type: AWS::SQS::Queue
+      Properties:
+        QueueName: users-queue-kevin
+        VisibilityTimeout: 60
+        MessageRetentionPeriod: 345600
+        ReceiveMessageWaitTimeSeconds: 20
+        SqsManagedSseEnabled: true
+
+    UsersNotificationsTopic:
+      Type: AWS::SNS::Topic
+      Properties:
+        TopicName: users-notifications-kevin
+
+    UsersQueuePolicy:
+      Type: AWS::SQS::QueuePolicy
+      Properties:
+        Queues:
+          - Ref: UsersQueue
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+
+            - Sid: DenyUnauthorizedProducers
+              Effect: Deny
+              Principal: '*'
+              Action:
+                - sqs:SendMessage
+              Resource:
+                Fn::GetAtt: [UsersQueue, Arn]
+              Condition:
+                ArnNotEquals:
+                  aws:PrincipalArn:
+                    Fn::Sub: 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/create-user-role-kevin'
+
+            - Sid: DenyUnauthorizedConsumers
+              Effect: Deny
+              Principal: '*'
+              Action:
+                - sqs:ReceiveMessage
+                - sqs:DeleteMessage
+                - sqs:ChangeMessageVisibility
+              Resource:
+                Fn::GetAtt: [UsersQueue, Arn]
+              Condition:
+                ArnNotEquals:
+                  aws:PrincipalArn:
+                    Fn::Sub: 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/notify-user-role-kevin'
+
+            - Sid: DenyQueuePurge
+              Effect: Deny
+              Principal: '*'
+              Action: sqs:PurgeQueue
+              Resource:
+                Fn::GetAtt: [UsersQueue, Arn]
+
+    UsersNotificationsTopicPolicy:
+      Type: AWS::SNS::TopicPolicy
+      Properties:
+        Topics:
+          - Ref: UsersNotificationsTopic
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+
+            - Sid: DenyUnauthorizedPublishers
+              Effect: Deny
+              Principal: '*'
+              Action: sns:Publish
+              Resource:
+                Ref: UsersNotificationsTopic
+              Condition:
+                ArnNotEquals:
+                  aws:PrincipalArn:
+                    Fn::Sub: 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/notify-user-role-kevin'
+
+    UsersEmailSubscription:
+      Type: AWS::SNS::Subscription
+      Properties:
+        Protocol: email
+        Endpoint: ${env:NOTIFICATION_EMAIL}
+        TopicArn:
+          Ref: UsersNotificationsTopic
