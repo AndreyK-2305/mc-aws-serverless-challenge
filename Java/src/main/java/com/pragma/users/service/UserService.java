@@ -1,20 +1,23 @@
 package com.pragma.users.service;
 
 import com.pragma.users.model.User;
+import com.pragma.users.repository.UserRepository;
 
 import java.util.List;
 
 public class UserService {
 
+    private final UserRepository userRepository;
+
+    public UserService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
     public List<User> getUsers() {
-        return List.of(
-                new User("1", "Juan Perez", "juan@example.com"),
-                new User("2", "Maria Garcia", "maria@example.com"),
-                new User("3", "Carlos Lopez", "carlos@example.com")
-        );
+        return userRepository.getUsers();
     }
 
     public User createUser(User user) {
-        return user;
+        return userRepository.createUser(user);
     }
 }

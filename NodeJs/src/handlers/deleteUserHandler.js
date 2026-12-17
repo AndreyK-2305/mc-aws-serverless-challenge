@@ -1,4 +1,6 @@
-const { deleteUser } = require("../services/userService");
+const {
+    createUserService
+} = require("../config/beanConfiguration");
 
 function buildResponse(statusCode, body) {
     return {
@@ -10,24 +12,54 @@ function buildResponse(statusCode, body) {
     };
 }
 
-module.exports.handler = async (event) => {
-    const id = event?.pathParameters?.id;
+function createHandler(userService) {
 
-    if (!id || !id.trim()) {
-        return buildResponse(400, {
-            message: "User ID is required"
-        });
-    }
+    return async (event) => {
 
-    const deleted = deleteUser(id);
+        const id = event?.pathParameters?.id;
 
-    if (!deleted) {
-        return buildResponse(404, {
-            message: "User not found"
-        });
-    }
+        if (!id || !id.trim()) {
+            return buildResponse(400, {
+                message: "User ID is required"
+            });
+        }
 
-    return {
-        statusCode: 204
+        try {
+            const deleted = await userService.deleteUser(id);
+
+            if (!deleted) {
+                return buildResponse(404, {
+                    message: "User not found"
+                });
+            }
+
+            return {
+                statusCode: 204
+            };
+
+        } catch (error) {
+
+            console.error("Error deleting user:", error.name);
+
+            return buildResponse(500, {
+                message: "Internal server error"
+            });
+        }
     };
+}
+
+let defaultHandler;
+
+module.exports = {
+
+    createHandler,
+
+    handler: async (event) => {
+
+        if (defaultHandler === null || defaultHandler === undefined) {
+            defaultHandler = createHandler(createUserService());
+        }
+
+        return defaultHandler(event);
+    }
 };

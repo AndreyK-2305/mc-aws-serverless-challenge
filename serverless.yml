@@ -17,6 +17,14 @@ provider:
   httpApi:
     id: uayqz3232i
 
+  environment:
+    USERS_TABLE:
+      Ref: UsersTable
+
+  iam:
+    role:
+      mode: perFunction
+
 build:
   esbuild: false
 
@@ -26,6 +34,7 @@ package:
     - '!**'
     - 'nodejs/src/**'
     - 'nodejs/package.json'
+    - 'nodejs/node_modules/**'
 
 functions:
 
@@ -35,6 +44,14 @@ functions:
     handler: com.pragma.users.handler.GetUsersHandler::handleRequest
     package:
       artifact: java/build/distributions/users-lambda-java.zip
+    iam:
+      role:
+        name: get-users-role-kevin
+        statements:
+          - Effect: Allow
+            Action: dynamodb:Scan
+            Resource:
+              Fn::GetAtt: [UsersTable, Arn]
     events:
       - httpApi:
           path: /users
@@ -46,6 +63,14 @@ functions:
     handler: com.pragma.users.handler.CreateUserHandler::handleRequest
     package:
       artifact: java/build/distributions/users-lambda-java.zip
+    iam:
+      role:
+        name: create-user-role-kevin
+        statements:
+          - Effect: Allow
+            Action: dynamodb:PutItem
+            Resource:
+              Fn::GetAtt: [UsersTable, Arn]
     events:
       - httpApi:
           path: /users
@@ -55,6 +80,14 @@ functions:
     name: update-user-kevin
     runtime: nodejs24.x
     handler: nodejs/src/handlers/updateUserHandler.handler
+    iam:
+      role:
+        name: update-user-role-kevin
+        statements:
+          - Effect: Allow
+            Action: dynamodb:UpdateItem
+            Resource:
+              Fn::GetAtt: [UsersTable, Arn]
     events:
       - httpApi:
           path: /users/{id}
@@ -64,7 +97,29 @@ functions:
     name: delete-user-kevin
     runtime: nodejs24.x
     handler: nodejs/src/handlers/deleteUserHandler.handler
+    iam:
+      role:
+        name: delete-user-role-kevin
+        statements:
+          - Effect: Allow
+            Action: dynamodb:DeleteItem
+            Resource:
+              Fn::GetAtt: [UsersTable, Arn]
     events:
       - httpApi:
           path: /users/{id}
           method: delete
+
+resources:
+  Resources:
+    UsersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: users-kevin
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH

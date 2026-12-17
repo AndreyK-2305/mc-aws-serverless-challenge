@@ -6,6 +6,7 @@ import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPEvent;
 import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pragma.users.config.BeanConfiguration;
 import com.pragma.users.service.UserService;
 
 import java.util.Map;
@@ -13,8 +14,16 @@ import java.util.Map;
 public class GetUsersHandler implements
         RequestHandler<APIGatewayV2HTTPEvent, APIGatewayV2HTTPResponse> {
 
-    private final UserService userService = new UserService();
+    private final UserService userService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public GetUsersHandler() {
+        this(BeanConfiguration.userService());
+    }
+
+    public GetUsersHandler(UserService userService) {
+        this.userService = userService;
+    }
 
     @Override
     public APIGatewayV2HTTPResponse handleRequest(
@@ -22,23 +31,28 @@ public class GetUsersHandler implements
             Context context
     ) {
         try {
-            String body = objectMapper.writeValueAsString(
-                    userService.getUsers()
+            return buildResponse(
+                    200,
+                    objectMapper.writeValueAsString(userService.getUsers())
             );
-
-            return APIGatewayV2HTTPResponse.builder()
-                    .withStatusCode(200)
-                    .withHeaders(Map.of(
-                            "Content-Type", "application/json"
-                    ))
-                    .withBody(body)
-                    .build();
-
         } catch (JsonProcessingException exception) {
-            return APIGatewayV2HTTPResponse.builder()
-                    .withStatusCode(500)
-                    .withBody("{\"message\":\"Internal server error\"}")
-                    .build();
+            return buildResponse(
+                    500,
+                    "{\"message\":\"Internal server error\"}"
+            );
         }
+    }
+
+    private APIGatewayV2HTTPResponse buildResponse(
+            int statusCode,
+            String body
+    ) {
+        return APIGatewayV2HTTPResponse.builder()
+                .withStatusCode(statusCode)
+                .withHeaders(Map.of(
+                        "Content-Type", "application/json"
+                ))
+                .withBody(body)
+                .build();
     }
 }
